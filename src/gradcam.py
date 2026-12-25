@@ -118,9 +118,10 @@ def main() -> None:
 
     buckets = {"true_positive": [], "true_negative": [], "false_positive": [], "false_negative": []}
     print("Scoring test samples for Grad-CAM grids...")
-    for _, row in test_df.iterrows():
-        img = _load_test_image(row["path"])
-        prob = float(model.predict(img[None, ...], verbose=0)[0][0])
+    images = np.stack([_load_test_image(path) for path in test_df["path"]])
+    probs = model.predict(images, verbose=0).flatten()
+    for (_, row), prob in zip(test_df.iterrows(), probs):
+        prob = float(prob)
         y_pred = int(prob >= 0.5)
         cat = _categorize(int(row["label"]), y_pred)
         if len(buckets[cat]) < 16:
