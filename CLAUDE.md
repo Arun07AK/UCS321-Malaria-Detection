@@ -50,7 +50,7 @@ open cheatsheet/index.html
 cd cheatsheet && vercel deploy --prod --yes   # already linked; re-deploys to ucs321-malaria-cheatsheet.vercel.app
 ```
 
-No tests exist. `tests/` is an empty placeholder.
+`tests/test_split.py` checks the train/val/test split: `PYTHONPATH=. python -m unittest discover tests`. Nothing else is tested.
 
 ## Architecture
 

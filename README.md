@@ -78,7 +78,7 @@ ai_project/
 
 1. **Data** — NIH Malaria Cell Images (27,558 images, 50/50 balanced)
 2. **Pre-processing** — resize 128×128 RGB, normalize [0, 1], stratified 70/15/15 split
-3. **Augmentation** — H/V flip, rotation, brightness, contrast, Gaussian noise
+3. **Augmentation** — H/V flip, brightness, contrast, Gaussian noise
    *(directly addresses "image noise" and "variability" in the problem statement)*
 4. **Models**
    - **Baseline CNN**: 3 conv blocks + global average pooling + dense head (~100K params)
@@ -97,9 +97,9 @@ See `reports/flow_diagram.png` for the visual pipeline.
 | Brief requirement | Implementation |
 |---|---|
 | "Advanced CNN model" | ResNet50 transfer learning + custom baseline for comparison |
-| "Class imbalance" | Stratified split + class-weighted loss capability + per-class metrics |
+| "Class imbalance" | Stratified split + per-class metrics (the dataset is already 50/50, so the loss is not class-weighted) |
 | "Image noise" | Augmentation includes Gaussian noise + brightness/contrast jitter |
-| "Variability" | Multi-augmentation pipeline (flip, rotation, zoom) |
+| "Variability" | Multi-augmentation pipeline (flips, brightness, contrast) |
 | "Model interpretability (Grad-CAM)" | Dedicated `src/gradcam.py` + dashboard overlay + 4×4 grids in report |
 | Mandatory flow diagram | `reports/flow_diagram.png` (rendered from `docs/flow_diagram.md`) |
 
@@ -108,6 +108,8 @@ See `reports/flow_diagram.png` for the visual pipeline.
 ## Results
 
 Trained on Google Colab (T4 GPU). Test set: 4,135 images held out from training.
+
+The split is by cell image, not by patient: cells from one patient can be in both the training and the test set. The scores below are for new cells, and say less about new patients. The dataset's authors measured that difference with their own ResNet-50: 98.6% accuracy split by cell, 95.9% split by patient ([Rajaraman et al., 2018](https://doi.org/10.7717/peerj.4568)).
 
 | Model | Accuracy | Precision | Recall | F1 | ROC-AUC | PR-AUC |
 |---|---|---|---|---|---|---|
