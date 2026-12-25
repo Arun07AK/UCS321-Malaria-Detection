@@ -13,6 +13,7 @@ This module:
 """
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,7 @@ from src.config import (
     DATA_PROCESSED,
     DATA_RAW,
     IMG_SIZE,
+    MODELS_DIR,
     SEED,
     set_seeds,
 )
@@ -42,7 +44,8 @@ def build_manifest(raw_dir: Path = DATA_RAW) -> pd.DataFrame:
             raise FileNotFoundError(
                 f"Expected {class_dir} to exist. Run dataset download first."
             )
-        for img_path in class_dir.iterdir():
+        # Folder listing order differs between machines; the split must not.
+        for img_path in sorted(class_dir.iterdir(), key=lambda p: p.name):
             if img_path.suffix.lower() in {".png", ".jpg", ".jpeg"}:
                 rows.append({"path": str(img_path), "label": label_idx})
     df = pd.DataFrame(rows).sample(frac=1.0, random_state=SEED).reset_index(drop=True)
@@ -67,24 +70,47 @@ def split_manifest(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Dat
     )
 
 
+def _manifest_paths() -> dict[str, Path]:
+    return {n: DATA_PROCESSED / f"{n}_manifest.csv" for n in ("train", "val", "test")}
+
+
 def save_split_manifests() -> dict[str, pd.DataFrame]:
-    df = build_manifest()
-    train_df, val_df, test_df = split_manifest(df)
+    """Make a new split and save it. A saved split is never replaced: a model
+    trained on the old one would be tested on images it was trained on."""
+    paths = _manifest_paths()
+    saved = [p.name for p in paths.values() if p.exists()]
+    if saved:
+        raise FileExistsError(
+            f"{DATA_PROCESSED} already holds {', '.join(saved)}. "
+            "To make a new split, delete all three manifests and train again."
+        )
+    if any(MODELS_DIR.glob("*.keras")):
+        warnings.warn(
+            f"{MODELS_DIR} holds trained models but there is no saved split. This new "
+            "split can put images they were trained on into the test set. Use the split "
+            "saved where they were trained, or train again before trusting test scores.",
+            stacklevel=2,
+        )
+    train_df, val_df, test_df = split_manifest(build_manifest())
+    splits = {"train": train_df, "val": val_df, "test": test_df}
     DATA_PROCESSED.mkdir(parents=True, exist_ok=True)
-    train_df.to_csv(DATA_PROCESSED / "train_manifest.csv", index=False)
-    val_df.to_csv(DATA_PROCESSED / "val_manifest.csv", index=False)
-    test_df.to_csv(DATA_PROCESSED / "test_manifest.csv", index=False)
-    return {"train": train_df, "val": val_df, "test": test_df}
+    for name, df in splits.items():
+        df.to_csv(paths[name], index=False)
+    return splits
 
 
 def load_split_manifests() -> dict[str, pd.DataFrame]:
-    out = {}
-    for name in ("train", "val", "test"):
-        p = DATA_PROCESSED / f"{name}_manifest.csv"
-        if not p.exists():
-            return save_split_manifests()
-        out[name] = pd.read_csv(p)
-    return out
+    """Return the saved split, or make one if none was ever saved."""
+    paths = _manifest_paths()
+    missing = [p.name for p in paths.values() if not p.exists()]
+    if len(missing) == len(paths):
+        return save_split_manifests()
+    if missing:
+        raise FileNotFoundError(
+            f"{', '.join(missing)} missing from {DATA_PROCESSED}, so the saved split is "
+            "incomplete. Restore it, or delete all three manifests and train again."
+        )
+    return {name: pd.read_csv(p) for name, p in paths.items()}
 
 
 def _decode_image(path: tf.Tensor, label: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
